@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AMIR AI 4.0</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;padding:18px;background:radial-gradient(circle at 50% 0%,#203d70 0,#101a35 42%,#070b18 100%);font-family:Tahoma,Arial,sans-serif;color:#eef7ff}
+.app{width:min(760px,100%);margin:0 auto}
+header{text-align:center;padding:18px 8px 22px}
+h1{margin:0;color:#55f0e0;font-size:clamp(25px,5vw,36px);text-shadow:0 0 18px #00d9ff}
+.sub{color:#9db6d8;margin:10px 0 0;font-size:13px}
+.panel{background:rgba(14,25,49,.94);border:1px solid #29466e;border-radius:20px;padding:16px;margin:13px 0;box-shadow:0 12px 35px #02061188}
+#chat{height: min(48vh,430px);min-height:280px;overflow-y:auto;padding:4px}
+.msg{max-width:90%;padding:12px 14px;margin:10px 0;border-radius:15px;line-height:1.9;white-space:pre-wrap;overflow-wrap:anywhere}
+.bot{background:#1c3153;border:1px solid #2c4b75;margin-left:auto}
+.user{background:#075b68;border:1px solid #168b99;margin-right:auto}
+.controls{display:flex;gap:9px;margin-top:12px}
+input{min-width:0;width:100%;background:#091326;color:#fff;border:1px solid #345477;border-radius:12px;padding:13px;font:inherit;outline:none}
+input:focus{border-color:#4ce9e0;box-shadow:0 0 0 2px #4ce9e022}
+button{border:0;border-radius:12px;padding:12px 17px;background:linear-gradient(135deg,#45f0d4,#27b9e9);color:#071525;font:inherit;font-weight:bold;cursor:pointer;white-space:nowrap}
+button:hover{filter:brightness(1.1)}
+h3{margin:2px 0 12px;color:#67e9e0}
+.hint{color:#9eb5d2;font-size:12px;line-height:1.9}
+.status{color:#72f0c5;min-height:22px;font-size:13px}
+@media(max-width:480px){body{padding:9px}.controls{gap:6px}button{padding:11px 12px}}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+<h1>AMIR AI 4.0 🤖</h1>
+<p class="sub">ربات شخصی تو • آفلاین • دارای حافظه</p>
+</header>
+
+<section class="panel">
+<div id="chat" aria-live="polite">
+<div class="msg bot">سلام! من از قبل چند موضوع عمومی بلدم و می‌تونی چیزهای تازه بهم یاد بدی. 😊</div>
+</div>
+<div class="controls">
+<input id="question" placeholder="پیامت رو بنویس..." autocomplete="off">
+<button id="sendBtn">ارسال</button>
+</div>
+</section>
+
+<section class="panel">
+<h3>📚 یاد دادن به ربات</h3>
+<input id="learnQ" placeholder="سؤال یا موضوع">
+<input id="learnA" placeholder="جوابی که باید یاد بگیره" style="margin-top:9px">
+<div class="controls">
+<button id="teachBtn">یاد بگیر 💾</button>
+<button id="backupBtn" type="button">پشتیبان حافظه</button>
+</div>
+<p id="status" class="status"></p>
+<p class="hint">یادگیری‌ها در حافظهٔ همین مرورگر ذخیره می‌شوند. برای احتیاط، گاهی نسخهٔ پشتیبان بگیر.</p>
+</section>
+
+<section class="panel">
+<h3>🧠 حافظهٔ ربات</h3>
+<p id="count" class="hint">در حال خواندن حافظه...</p>
+</section>
+</div>
+
+<script>
+"use strict";
+const STORAGE_KEY = "amir_ai_memory_v1";
+const starterKnowledge = [
+["سلام","سلام! خوش اومدی 😊 چطور می‌تونم کمکت کنم؟"],
+["خوبی","ممنون! من آماده‌ام باهات گفت‌وگو کنم."],
+["اسمت چیه","من AMIR AI هستم؛ ربات شخصی تو!"],
+["ایران کجاست","ایران کشوری در جنوب غربی آسیاست."],
+["پایتخت ایران","پایتخت ایران تهران است."],
+["پایتخت فرانسه","پایتخت فرانسه پاریس است."],
+["پایتخت آلمان","پایتخت آلمان برلین است."],
+["پایتخت ایتالیا","پایتخت ایتالیا رم است."],
+["پایتخت ژاپن","پایتخت ژاپن توکیو است."],
+["پایتخت ترکیه","پایتخت ترکیه آنکارا است."],
+["زمین چیست","زمین سیاره‌ای است که ما روی آن زندگی می‌کنیم و سومین سیاره از خورشید است."],
+["خورشید چیست","خورشید ستاره‌ای در مرکز منظومهٔ شمسی است."],
+["ماه چیست","ماه قمر طبیعی زمین است."],
+["آب چیست","آب ماده‌ای ضروری برای زندگی است و فرمول شیمیایی آن H₂O است."],
+["ربات چیست","ربات دستگاهی است که می‌تواند بعضی کارها را خودکار انجام دهد."],
+["عدد پی چیست","عدد پی تقریباً ۳٫۱۴۱۵۹ است."],["برنامه نویسی چیست","برنامه‌نویسی یعنی نوشتن دستورهایی که رایانه اجرا می‌کند."],
+["html چیست","HTML زبان نشانه‌گذاری برای ساختار صفحه‌های وب است."],
+["پایتون چیست","پایتون یک زبان برنامه‌نویسی پرکاربرد و نسبتاً ساده برای یادگیری است."],
+["هوش مصنوعی چیست","هوش مصنوعی شاخه‌ای از علوم رایانه است که سامانه‌هایی برای انجام کارهای نیازمند توانایی‌های هوشمندانه می‌سازد."],
+["خداحافظ","خداحافظ! هر وقت خواستی برگرد و صحبت کنیم. 😊"],
+["ممنون","خواهش می‌کنم! 🌟"]
+];
+let memory = {};
+try {
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if (saved) memory = JSON.parse(saved) || {};
+} catch (error) {
+  memory = {};
+}
+function normalize(value) {
+  return String(value).toLowerCase()
+    .replace(/[؟?!،,.؛:]/g, "")
+    .replace(/ي/g, "ی").replace(/ك/g, "ک")
+    .replace(/\s+/g, " ").trim();
+}
+function saveMemory() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(memory));
+    updateCount();
+    return true;
+  } catch (error) {
+    setStatus("ذخیره انجام نشد؛ ممکن است حافظهٔ مرورگر پر یا غیرفعال باشد.");
+    return false;
+  }
+}
+function updateCount() {
+  document.getElementById("count").textContent =
+    "تعداد سؤال‌وجواب‌هایی که خودت یاد داده‌ای: " + Object.keys(memory).length;
+}
+function setStatus(message) {
+  document.getElementById("status").textContent = message;
+}
+function answerFor(question) {
+  const q = normalize(question);
+  if (Object.prototype.hasOwnProperty.call(memory, q)) return memory[q];
+  for (const item of starterKnowledge) {
+    if (normalize(item[0]) === q) return item[1];
+  }
+  const words = q.split(" ").filter(word => word.length > 1);
+  let bestAnswer = "";
+  let bestScore = 0;
+  const all = [...starterKnowledge, ...Object.entries(memory)];
+  for (const item of all) {
+    const candidate = normalize(item[0]);
+    const score = words.filter(word => candidate.includes(word)).length;
+    if (score > bestScore) {
+      bestScore = score;
+      bestAnswer = item[1];
+    }
+  }
+  if (bestScore >= 2 || (bestScore === 1 && words.length === 1)) return bestAnswer;
+  return "این موضوع رو هنوز بلد نیستم. می‌تونی از قسمت «یاد دادن به ربات» جوابش رو بهم یاد بدی.";
+}
+function addMessage(text, type) {
+  const message = document.createElement("div");
+  message.className = "msg " + type;
+  message.textContent = text;
+  const chat = document.getElementById("chat");
+  chat.appendChild(message);
+  chat.scrollTop = chat.scrollHeight;
+}
+function sendMessage() {
+  const input = document.getElementById("question");
+  const question = input.value.trim();
+  if (!question) return;
+  addMessage(question, "user");
+  addMessage(answerFor(question), "bot");
+  input.value = "";
+  input.focus();
+}
+function teach() {
+  const question = normalize(document.getElementById("learnQ").value);
+  const answer = document.getElementById("learnA").value.trim();
+  if (!question || !answer) {
+    setStatus("اول هم سؤال و هم جواب رو بنویس.");
+    return;
+  }
+  memory[question] = answer;
+  if (saveMemory()) {
+    setStatus("یاد گرفتم و ذخیره کردم! 💾");
+    document.getElementById("learnQ").value = "";
+    document.getElementById("learnA").value = "";
+  }
+}
+function backup() {
+  const blob = new Blob([JSON.stringify(memory, null, 2)], {type:"application/json;charset=utf-8"});
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "amir-ai-memory.json";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setStatus("فایل پشتیبان حافظه آماده شد.");
+}
+document.getElementById("sendBtn").addEventListener("click", sendMessage);
+document.getElementById("question").addEventListener("keydown", event => {
+  if (event.key === "Enter") sendMessage();
+});
+document.getElementById("teachBtn").addEventListener("click", teach);
+document.getElementById("backupBtn").addEventListener("click", backup);
+updateCount();
+</script>
+</body>
+</html>
