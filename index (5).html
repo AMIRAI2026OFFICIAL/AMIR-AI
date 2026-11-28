@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="fa">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>IV CITY LIFE</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;background:#111;font-family:tahoma}
+#hud{position:fixed;top:10px;left:10px;z-index:5;color:white;background:#101c;padding:12px;border-radius:12px;font-size:13px;line-height:2}
+#help{position:fixed;top:10px;right:10px;background:#101c;color:white;padding:10px;border-radius:10px;z-index:5;font-size:12px}
+#pad{position:fixed;bottom:15px;left:12px;z-index:5;display:grid;grid-template-columns:55px 55px 55px;gap:6px}
+button{border:1px solid #ffffff44;background:#172536dd;color:white;border-radius:12px;font-size:20px;min-width:48px;min-height:48px;touch-action:none}
+#up{grid-column:2}#left{grid-column:1;grid-row:2}#right{grid-column:3;grid-row:2}#down{grid-column:2;grid-row:3}
+#actions{position:fixed;bottom:18px;right:12px;z-index:5;display:flex;flex-direction:column;gap:7px}
+#actions button{font-size:13px;padding:8px}
+#menu{position:fixed;inset:0;background:#000b;z-index:10;display:flex;align-items:center;justify-content:center;color:white}
+.panel{background:#172536;padding:22px;border-radius:18px;text-align:center;width:min(90%,350px)}
+.panel button{width:100%;margin:5px;padding:10px}
+.hidden{display:none!important}
+#toast{position:fixed;top:100px;left:50%;transform:translateX(-50%);background:#111d;color:white;padding:12px;border-radius:12px;z-index:8}
+</style>
+</head>
+<body>
+
+<div id="hud">
+<b>🚘 IV CITY LIFE</b><br>
+💵 پول: <span id="cash">0</span>$<br>
+⭐ پلیس: <span id="stars">0</span><br>
+🚗 ماشین: <span id="carname">پیاده</span><br>
+⚡ سرعت: <span id="speed">0</span>
+</div>
+
+<div id="help">WASD حرکت<br>E سوار / پیاده<br>G گاراژ<br>R مأموریت</div>
+
+<div id="pad">
+<button id="up">▲</button>
+<button id="left">◀</button>
+<button id="right">▶</button>
+<button id="down">▼</button>
+</div>
+
+<div id="actions">
+<button onclick="toggleCar()">🚘 سوار / پیاده</button>
+<button onclick="garage()">🚗 گاراژ</button>
+<button onclick="newMission()">🎯 مأموریت</button>
+</div>
+
+<div id="toast" class="hidden"></div>
+
+<div id="menu">
+<div class="panel" id="panel">
+<h2>🚘 IV CITY LIFE</h2>
+<p>به شهر بزرگ IV خوش آمدی!</p>
+<button onclick="startGame()">شروع بازی</button>
+<button onclick="garage()">گاراژ ماشین‌ها</button>
+<p style="font-size:11px">نسخه سه‌بعدی آزمایشی</p>
+</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
+<script>
+if(!window.THREE){
+document.getElementById('panel').innerHTML=
+'<h2>خطای اتصال</h2><p>اینترنت را بررسی کن و دوباره صفحه را باز کن.</p>';
+throw new Error('Three.js unavailable');
+}
+
+// تنظیمات
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x87ceeb);
+scene.fog=new THREE.Fog(0x87ceeb,100,260);
+const camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.1,500);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff,0x59604d,2));
+const sun=new THREE.DirectionalLight(0xffffff,2);
+sun.position.set(50,90,30);scene.add(sun);
+
+function material(c){return new THREE.MeshStandardMaterial({color:c})}
+function box(parent,x,y,z,w,h,d,c){
+let o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material(c));
+o.position.set(x,y,z);parent.add(o);return o;
+}
+
+// زمین و خیابان‌ها
+box(scene,0,-.5,0,300,1,300,0x43834a);
+for(let i=-120;i<=120;i+=40){
+box(scene,i,.02,0,12,.1,300,0x303238);
+box(scene,0,.02,i,300,.1,12,0x303238);
+for(let j=-130;j<=130;j+=10){
+box(scene,i,.09,j,.2,.03,4,0xffffff);
+box(scene,j,.09,i,4,.03,.2,0xffffff);
+}
+}// ساختمان‌ها
+let buildingColors=[0xb8c3d0,0xd4b68c,0x8eabc0,0xaaa6a0,0xc0c7b1];
+for(let x=-110;x<=110;x+=20){
+for(let z=-110;z<=110;z+=20){
+if(Math.abs(x%40)<13||Math.abs(z%40)<13)continue;
+let h=8+Math.random()*22;
+box(scene,x,h/2,z,10,h,10,buildingColors[Math.floor(Math.random()*5)]);
+box(scene,x,h+.15,z,10,.3,10,0x444955);
+}
+}
+
+// درخت‌ها
+function tree(x,z){
+let g=new THREE.Group();
+box(g,0,1,0,.5,2,.5,0x754421);
+let crown=new THREE.Mesh(new THREE.SphereGeometry(1.7,8,8),material(0x217c36));
+crown.position.y=3;g.add(crown);
+g.position.set(x,0,z);scene.add(g);
+}
+for(let x=-120;x<=120;x+=40)
+for(let z=-120;z<=120;z+=40)tree(x+9,z+9);
+
+// چراغ راهنمایی
+function trafficLight(x,z){
+let g=new THREE.Group();
+box(g,0,2,0,.2,4,.2,0x222222);
+box(g,0,4,0,.8,1.8,.7,0x171717);
+[0xff2222,0xffbb00,0x22dd44].forEach((c,i)=>{
+let s=new THREE.Mesh(new THREE.SphereGeometry(.19,10,10),
+new THREE.MeshStandardMaterial({color:c,emissive:c,emissiveIntensity:.3}));
+s.position.set(0,4.6-i*.55,.38);g.add(s);
+});
+g.position.set(x,0,z);scene.add(g);
+}
+trafficLight(8,8);trafficLight(-8,-8);
+
+// مدل ماشین‌ها
+const carTypes=[
+{name:'پژو ۲۰۶',color:0xe32c2c,price:0},
+{name:'سمند',color:0xeeeeee,price:500},
+{name:'دنا',color:0x2454a0,price:1000},
+{name:'BMW',color:0x222222,price:2500},
+{name:'Mercedes',color:0xaaaaaa,price:3500},
+{name:'تاکسی',color:0xffcc00,price:700},
+{name:'اتوبوس',color:0x147aaf,price:1500},
+{name:'کامیون',color:0x9b4422,price:2000}
+];
+
+function makeCar(type){
+let g=new THREE.Group();
+let big=type.name==='اتوبوس'||type.name==='کامیون';
+let length=big?7:4,width=big?2.5:2;
+box(g,0,1,0,width,1,length,type.color);
+box(g,0,1.85,-.35,width*.8,.8,length*.42,0x243b51);
+for(let x of [-width/2,width/2]){
+for(let z of [-length*.34,length*.34]){
+let w=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,.3,12),material(0x111111));
+w.rotation.z=Math.PI/2;w.position.set(x,.5,z);g.add(w);
+}
+}
+box(g,-.55,1,.05,.3,.2,.1,0xffffaa);
+box(g,.55,1,.05,.3,.2,.1,0xffffaa);
+g.userData.type=type.name;
+g.userData.big=big;
+scene.add(g);return g;
+}
+
+let parked=[];
+let traffic=[];
+let police=[];
+const positions=[[-7,5],[-7,-35],[7,45],[7,-75],[45,7],[-45,7],[85,-7],[-85,-7]];
+positions.forEach((p,i)=>{
+let c=makeCar(carTypes[i]);
+c.position.set(p[0],0,p[1]);
+c.rotation.y=i%2?Math.PI/2:0;
+parked.push(c);
+});
+
+// ترافیک شهر
+for(let i=0;i<12;i++){
+let c=makeCar(carTypes[i%6]);
+c.position.set(-110+Math.random()*220,0,(i%2)*40-20);
+c.userData.speed=.12+Math.random()*.2;
+traffic.push(c);
+}
+
+// شخصیت
+const player=new THREE.Group();
+scene.add(player);
+let skin=material(0xd8a078);
+let head=new THREE.Mesh(new THREE.SphereGeometry(.4,12,12),skin);
+head.position.y=2.1;player.add(head);
+box(player,0,1.25,0,.8,1,.45,0x214fbb);
+box(player,-.23,.4,0,.25,.8,.3,0x20232b);
+box(player,.23,.4,0,.25,.8,.3,0x20232b);
+player.position.set(0,0,3);
+
+// مأموریت
+let target=new THREE.Vector3(0,0,-65);
+let ring=new THREE.Mesh(
+new THREE.TorusGeometry(3,.3,12,30),
+new THREE.MeshStandardMaterial({color:0xffff00,emissive:0x665500})
+);
+ring.rotation.x=Math.PI/2;
+ring.position.set(0,.5,-65);
+scene.add(ring);
+let missionDone=false;
+
+// پول و وضعیت
+let cash=Number(localStorage.ivCash||0);
+let stars=0,speed=0,angle=0;
+let currentCar=null,gameStarted=false;
+let owned=[0];
+let selected=0;
+let playerSpeed=.15;
+let toastTimer;
+
+document.getElementById('cash').textContent=cash;
+
+function toast(t){
+let el=document.getElementById('toast');
+el.textContent=t;el.classList.remove('hidden');
+clearTimeout(toastTimer);
+toastTimer=setTimeout(()=>el.classList.add('hidden'),2500);
+}
+
+function startGame(){
+gameStarted=true;
+document.getElementById('menu').classList.add('hidden');
+toast('به شهر IV خوش آمدی!');
+}
+
+function selectCar(i){
+if(!owned.includes(i)){
+toast('اول این ماشین را از گاراژ بخر!');
+return;
+}
+selected=i;
+if(currentCar){
+let pos=currentCar.position.clone();
+let rot=currentCar.rotation.y;
+scene.remove(currentCar);
+currentCar=makeCar(carTypes[i]);
+currentCar.position.copy(pos);currentCar.rotation.y=rot;
+}
+toast('ماشین انتخاب شد: '+carTypes[i].name);
+}function garage(){
+let panel=document.getElementById('panel');
+let list='<h2>🚗 گاراژ IV</h2><p>پول: '+cash+' دلار</p>';
+carTypes.forEach((c,i)=>{
+let ownedText=owned.includes(i)?'انتخاب':'خرید '+c.price+'$';
+list+='<button onclick="buyCar('+i+')">'+c.name+' - '+ownedText+'</button>';
+});
+list+='<button onclick="closeGarage()">بازگشت</button>';
+panel.innerHTML=list;
+document.getElementById('menu').classList.remove('hidden');
+}
+function closeGarage(){
+document.getElementById('menu').classList.add('hidden');
+document.getElementById('panel').innerHTML='<h2>IV CITY LIFE</h2><button onclick="startGame()">شروع بازی</button>';
+}
+function buyCar(i){
+let c=carTypes[i];
+if(owned.includes(i)){selectCar(i);closeGarage();return}
+if(cash<c.price){toast('پول کافی نداری!');return}
+cash-=c.price;owned.push(i);
+localStorage.ivCash=cash;
+document.getElementById('cash').textContent=cash;
+selectCar(i);garage();
+}
+
+// سوار و پیاده شدن
+function toggleCar(){
+if(!currentCar){
+let nearest=null,dist=8;
+parked.forEach(c=>{
+let d=player.position.distanceTo(c.position);
+if(d<dist){dist=d;nearest=c}
+});
+if(nearest){
+currentCar=nearest;
+scene.remove(player);
+currentCar.position.y=0;
+toast('سوار '+currentCar.userData.type+' شدی');
+}else toast('به یک ماشین نزدیک شو!');
+}else{
+player.position.copy(currentCar.position);
+player.position.x+=3;
+scene.add(player);
+currentCar=null;
+toast('پیاده شدی');
+}
+}
+
+function newMission(){
+missionDone=false;
+let x=Math.round((Math.random()*4-2))*40;
+let z=Math.round((Math.random()*4-2))*40;
+target.set(x,0,z);
+ring.position.set(x,.5,z);
+toast('🎯 به حلقه زرد برو!');
+}
+
+// پلیس
+function addStar(){
+stars=Math.min(5,stars+1);
+document.getElementById('stars').textContent='⭐'.repeat(stars);
+if(police.length<stars){
+let p=makeCar({name:'ماشین پلیس',color:0xffffff});
+box(p,0,2,0,1.3,.3,1,0x222222);
+box(p,-.35,2.25,0,.5,.2,.35,0x2244ff);
+box(p,.35,2.25,0,.5,.2,.35,0xff2222);
+police.push(p);
+}
+toast('🚨 پلیس متوجه تو شده!');
+}
+function makeCarDummy(){return null}
+
+// کنترل
+let keys={};
+onkeydown=e=>{
+keys[e.key.toLowerCase()]=true;
+if(e.key.toLowerCase()==='e')toggleCar();
+if(e.key.toLowerCase()==='g')garage();
+if(e.key.toLowerCase()==='r')newMission();
+if(e.key==='Escape')closeGarage();
+};
+onkeyup=e=>keys[e.key.toLowerCase()]=false;
+
+function bind(id,k){
+let b=document.getElementById(id);
+b.onpointerdown=e=>{e.preventDefault();keys[k]=true};
+b.onpointerup=b.onpointerleave=b.onpointercancel=()=>keys[k]=false;
+}
+bind('up','w');bind('down','s');bind('left','a');bind('right','d');
+
+// عابرها
+let people=[];
+for(let i=0;i<18;i++){
+let p=new THREE.Group();
+let h=new THREE.Mesh(new THREE.SphereGeometry(.3,8,8),skin);
+h.position.y=1.7;p.add(h);
+box(p,0,1,0,.5,1,.35,[0x2255aa,0xaa3333,0xeeeeee][i%3]);
+box(p,-.13,.3,0,.16,.6,.2,0x222222);
+box(p,.13,.3,0,.16,.6,.2,0x222222);
+p.position.set(-110+Math.random()*220,0,-110+Math.random()*220);
+p.userData.phase=Math.random()*6;
+scene.add(p);people.push(p);
+}
+
+// چرخه بازی
+function loop(){
+requestAnimationFrame(loop);
+let obj=currentCar||player;
+let moving=!!currentCar;
+
+if(gameStarted){
+if(moving){
+if(keys.w||keys.arrowup)speed=Math.min(speed+.012,.65);
+else if(keys.s||keys.arrowdown)speed=Math.max(speed-.012,-.3);
+else speed*=.97;
+if(keys.a||keys.arrowleft)angle+=.035;
+if(keys.d||keys.arrowright)angle-=.035;
+currentCar.rotation.y=angle;
+currentCar.position.x+=Math.sin(angle)*speed;
+currentCar.position.z+=Math.cos(angle)*speed;
+document.getElementById('carname').textContent=currentCar.userData.type;
+}else{
+let dx=0,dz=0;
+if(keys.w||keys.arrowup)dz=-1;
+if(keys.s||keys.arrowdown)dz=1;
+if(keys.a||keys.arrowleft)dx=-1;
+if(keys.d||keys.arrowright)dx=1;
+let l=Math.hypot(dx,dz)||1;
+player.position.x+=dx/l*playerSpeed;
+player.position.z+=dz/l*playerSpeed;
+if(dx||dz)player.rotation.y=Math.atan2(dx,dz);
+document.getElementById('carname').textContent='پیاده';
+}
+
+obj.position.x=Math.max(-140,Math.min(140,obj.position.x));
+obj.position.z=Math.max(-140,Math.min(140,obj.position.z));if(!missionDone&&obj.position.distanceTo(target)<5){
+missionDone=true;cash+=1000;
+localStorage.ivCash=cash;
+document.getElementById('cash').textContent=cash;
+toast('🏆 مأموریت کامل شد! +1000 دلار');
+}
+
+ring.rotation.z+=.02;
+
+// حرکت ترافیک
+traffic.forEach(c=>{
+c.position.x+=c.userData.speed;
+if(c.position.x>130)c.position.x=-130;
+});
+
+// حرکت عابرها
+people.forEach(p=>{
+p.position.x+=Math.sin(Date.now()*.0005+p.userData.phase)*.015;
+p.position.z+=Math.cos(Date.now()*.0005+p.userData.phase)*.015;
+});
+
+// پلیس دنبال بازیکن
+police.forEach((p,i)=>{
+let dx=obj.position.x-p.position.x;
+let dz=obj.position.z-p.position.z;
+let a=Math.atan2(dx,dz);
+p.rotation.y=a;
+p.position.x+=Math.sin(a)*(.12+stars*.035);
+p.position.z+=Math.cos(a)*(.12+stars*.035);
+if(Math.hypot(dx,dz)<4){stars=Math.max(0,stars-1);document.getElementById('stars').textContent='⭐'.repeat(stars);toast('پلیس به تو رسید!');}
+});
+
+// برخورد ساده با ماشین‌ها
+if(currentCar){
+traffic.forEach(c=>{
+if(currentCar.position.distanceTo(c.position)<2.5){
+speed*=-.35;
+}});
+parked.forEach(c=>{
+if(c!==currentCar&&currentCar.position.distanceTo(c.position)<2.5)speed*=-.3;
+});
+}
+
+// دوربین
+let desired=new THREE.Vector3(
+obj.position.x-Math.sin(obj.rotation.y)*10,
+obj.position.y+7,
+obj.position.z+Math.cos(obj.rotation.y)*10
+);
+camera.position.lerp(desired,.08);
+camera.lookAt(obj.position.x,1,obj.position.z);
+
+// سرعت
+document.getElementById('speed').textContent=Math.round(Math.abs(speed)*100);
+}
+renderer.render(scene,camera);
+}
+loop();
+
+function resize(){
+camera.aspect=innerWidth/innerHeight;
+camera.updateProjectionMatrix();
+renderer.setSize(innerWidth,innerHeight);
+}
+onresize=resize;
+</script>
+</body>
+</html>if(!missionDone&&obj.position.distanceTo(target)<5){
+missionDone=true;cash+=1000;
+localStorage.ivCash=cash;
+document.getElementById('cash').textContent=cash;
+toast('🏆 مأموریت کامل شد! +1000 دلار');
+}
+
+ring.rotation.z+=.02;
+
+// حرکت ترافیک
+traffic.forEach(c=>{
+c.position.x+=c.userData.speed;
+if(c.position.x>130)c.position.x=-130;
+});
+
+// حرکت عابرها
+people.forEach(p=>{
+p.position.x+=Math.sin(Date.now()*.0005+p.userData.phase)*.015;
+p.position.z+=Math.cos(Date.now()*.0005+p.userData.phase)*.015;
+});
+
+// پلیس دنبال بازیکن
+police.forEach((p,i)=>{
+let dx=obj.position.x-p.position.x;
+let dz=obj.position.z-p.position.z;
+let a=Math.atan2(dx,dz);
+p.rotation.y=a;
+p.position.x+=Math.sin(a)*(.12+stars*.035);
+p.position.z+=Math.cos(a)*(.12+stars*.035);
+if(Math.hypot(dx,dz)<4){stars=Math.max(0,stars-1);document.getElementById('stars').textContent='⭐'.repeat(stars);toast('پلیس به تو رسید!');}
+});
+
+// برخورد ساده با ماشین‌ها
+if(currentCar){
+traffic.forEach(c=>{
+if(currentCar.position.distanceTo(c.position)<2.5){
+speed*=-.35;
+}});
+parked.forEach(c=>{
+if(c!==currentCar&&currentCar.position.distanceTo(c.position)<2.5)speed*=-.3;
+});
+}
+
+// دوربین
+let desired=new THREE.Vector3(
+obj.position.x-Math.sin(obj.rotation.y)*10,
+obj.position.y+7,
+obj.position.z+Math.cos(obj.rotation.y)*10
+);
+camera.position.lerp(desired,.08);
+camera.lookAt(obj.position.x,1,obj.position.z);
+
+// سرعت
+document.getElementById('speed').textContent=Math.round(Math.abs(speed)*100);
+}
+renderer.render(scene,camera);
+}
+loop();
+
+function resize(){
+camera.aspect=innerWidth/innerHeight;
+camera.updateProjectionMatrix();
+renderer.setSize(innerWidth,innerHeight);
+}
+onresize=resize;
+</script>
+</body>
+</html>
